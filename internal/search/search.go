@@ -122,6 +122,10 @@ func (x Index) Add(ctx context.Context, products ...catalog.Product) error {
 func query(text, category string) map[string]any {
 	b := map[string]any{"must": map[string]any{"multi_match": map[string]any{
 		"query": text,
+		// La última palabra vale como prefijo: "auri" encuentra "Auriculares". Sin
+		// esto solo matchean palabras completas, y quien escribe a medias no ve nada.
+		// A cambio, el prefijo suma un puntaje fijo, sin premiar palabras raras.
+		"type": "bool_prefix",
 		// El título pesa el triple: quien busca "auriculares" quiere auriculares
 		// antes que un parlante que los nombra en la descripción.
 		"fields": []string{"title^3", "description"},

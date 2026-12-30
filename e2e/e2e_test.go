@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,16 @@ func TestE2E(t *testing.T) {
 		// El parlante nombra "auriculares" en la descripción: aparece, pero después.
 		if len(list) < 2 || list[0].ID != headphones {
 			t.Errorf("resultados: %+v", list)
+		}
+		// Palabras a medio escribir. Desde 3 letras: "te" y "me" son palabras vacías y
+		// el analyzer spanish las descarta.
+		for word, id := range map[string]string{"auriculares": headphones, "teclado": keyboard, "mecanico": keyboard, "monitor": monitor} {
+			for n := 3; n <= len(word); n++ {
+				do(t, "GET", "/products?query="+word[:n], nil, 200, &list)
+				if !slices.ContainsFunc(list, func(p product) bool { return p.ID == id }) {
+					t.Errorf("%q no encontró %s", word[:n], word)
+				}
+			}
 		}
 		do(t, "GET", "/products?query=auriculares&category=hogar", nil, 200, &list)
 		if len(list) != 0 {

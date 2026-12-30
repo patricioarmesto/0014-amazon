@@ -106,7 +106,8 @@ mientras espera; la solución completa se ve en los ejercicios 0003 y 0007.
 ## Cómo probar
 
 1. Buscá `auriculares`: primero aparecen los auriculares y después el parlante, que
-   solo los nombra en la descripción.
+   solo los nombra en la descripción. También sirve una palabra a medio escribir,
+   como `auri`.
 2. Entrá a un producto y mirá qué oferta gana y por qué. Cambiá un precio o dejá al
    ganador sin stock.
 3. Agregá productos, comprá y seguí el pedido en **Mis pedidos**. Llega a
