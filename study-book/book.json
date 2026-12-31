@@ -1,0 +1,35 @@
+{
+ "meta": {
+  "id": "como-funciona-amazon-0014",
+  "title": "¿Cómo funciona Amazon?",
+  "subtitle": "Catálogo, Buy Box, carrito, checkout sin sobreventa, búsqueda y reportes, explicados con el código de este mini Amazon.",
+  "subject": "Sistemas distribuidos y e-commerce",
+  "audience": "Autoestudio, con base de programación y bases de datos",
+  "language": "es",
+  "basedOn": "material",
+  "look": "modern",
+  "purpose": "exam",
+  "unitName": "Capítulo",
+  "intro": "Este libro recorre el ejercicio 0014 del curso \"¿Cómo funciona...?\" pieza por pieza: qué problema resuelve cada tecnología (Postgres, Redis, Kafka, Elasticsearch, ClickHouse), qué decisión se tomó y qué se paga a cambio. Todo sale del código y de los ADR del repo.",
+  "disclaimer": "Libro generado con IA a partir del código, el README y los ADR del repo 0014-amazon. No usa fuentes externas: comprobá cualquier cosa importante contra el código.",
+  "created": "2026-12-30"
+ },
+ "features": {"levels": true, "examples": true, "stepByStep": true, "linking": true, "patterns": true,
+  "interactives": true, "quizzes": true, "flashcards": true, "test": true, "glance": true,
+  "citations": true, "map": true, "wordsToggle": true, "search": true, "listen": true,
+  "backup": true, "shortcuts": true},
+ "levels": ["simple", "detailed", "eli5"],
+ "settings": {"minExamples": 3},
+ "order": ["producto-oferta", "buy-box", "carrito", "checkout", "buy-box-kafka", "busqueda", "reportes"],
+ "sources": [
+  {"id": "readme", "title": "README del repo 0014-amazon", "author": "patricioarmesto", "note": "README.md"},
+  {"id": "adr1", "title": "ADR-001: Producto y oferta separados, con una Buy Box de regla fija", "note": "docs/adr/ADR-001-producto-oferta-buy-box.md"},
+  {"id": "adr2", "title": "ADR-002: Carrito en Redis con TTL, sin precios", "note": "docs/adr/ADR-002-carrito-redis-ttl.md"},
+  {"id": "adr3", "title": "ADR-003: Checkout en una transacción con bloqueo de filas", "note": "docs/adr/ADR-003-checkout-transaccional.md"},
+  {"id": "adr4", "title": "ADR-004: Elasticsearch como índice derivado, sin precio ni stock", "note": "docs/adr/ADR-004-elasticsearch-indice-derivado.md"},
+  {"id": "adr5", "title": "ADR-005: Buy Box guardada en el producto y recalculada por Kafka", "note": "docs/adr/ADR-005-buy-box-asincronica.md"},
+  {"id": "code", "title": "Código fuente del backend", "note": "internal/catalog, internal/store, internal/cart, internal/buybox, internal/events, internal/search, internal/report, db/postgres/init.sql, db/clickhouse/init.sql"}
+ ],
+ "test": {"pattern": "default", "label": "Práctica balanceada"},
+ "bank": []
+}
