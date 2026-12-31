@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { card, categories, days, get, input, money, primary, request, secondary, type Cart, type Offer, type Product } from '../api'
+import { card, categories, days, get, input, money, primary, request, secondary, type Cart, type Offer, type ProductDetail } from '../api'
 
 export default function Detail({ id, setCart }: { id: string; setCart: (c: Cart) => void }) {
-  const [product, setProduct] = useState<Product | null>(null)
+  const [product, setProduct] = useState<ProductDetail | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
-  const load = useCallback(() => get<Product>(`/products/${id}`).then(setProduct), [id])
+  const load = useCallback(() => get<ProductDetail>(`/products/${id}`).then(setProduct), [id])
   const failed = (e: Error) => setMessage({ ok: false, text: e.message })
-  useEffect(() => { load().catch(failed) }, [load])
+  // La Buy Box se recalcula aparte, por Kafka: volvemos a consultar para verla
+  // cambiar. Si una consulta falla queda lo último que se vio y se reintenta.
+  useEffect(() => {
+    load().catch(failed)
+    const timer = setInterval(() => load().catch(() => {}), 1000)
+    return () => clearInterval(timer)
+  }, [load])
 
   async function run(action: () => Promise<string>) {
     setBusy(true)
@@ -33,7 +39,7 @@ export default function Detail({ id, setCart }: { id: string; setCart: (c: Cart)
     run(async () => {
       await request('PATCH', `/offers/${o.id}`, { price_cents: Math.round(Number(f.get('price')) * 100), stock: Number(f.get('stock')) })
       await load()
-      return `Oferta de ${o.seller_name} actualizada.`
+      return `Oferta de ${o.seller_name} actualizada. La Buy Box se recalcula por Kafka.`
     })
   }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { call, card, get, money, request, secondary, type Cart, type Offer, type Product } from '../api'
+import { call, card, get, money, request, secondary, type Cart, type Offer, type Product, type ProductDetail } from '../api'
 
 const clear = async () => {
   for (const i of (await get<Cart>('/cart')).items) await request('DELETE', `/cart/items/${i.offer_id}`)
@@ -18,23 +18,39 @@ async function withOwnCart(run: () => Promise<string>) {
   }
 }
 
+// Las ofertas vienen ordenadas y al día: offers[0] es la que tiene que ganar. La
+// Buy Box guardada puede ir un paso atrás, así que esperamos a que coincidan.
+async function settled(id: string) {
+  const started = performance.now()
+  for (;;) {
+    const p = await get<ProductDetail>(`/products/${id}`)
+    const [best] = p.offers
+    const ms = Math.round(performance.now() - started)
+    if (p.buy_box?.id === best.id && p.buy_box.price_cents === best.price_cents) return { product: p, box: p.buy_box, ms }
+    if (ms > 10000) throw new Error('la Buy Box no se actualizó; mirá los logs del backend')
+    await new Promise((done) => setTimeout(done, 10))
+  }
+}
+
 async function productWithStock(offers: number) {
-  const found = (await get<Product[]>('/products')).find((p) => p.offers.filter((o) => o.stock > 0).length >= offers)
-  if (!found) throw new Error('no quedan productos con stock suficiente; subile el stock a alguna oferta')
-  return found
+  for (const { id } of (await get<Product[]>('/products')).filter((p) => p.buy_box)) {
+    const p = await get<ProductDetail>(`/products/${id}`)
+    if (p.offers.filter((o) => o.stock > 0).length >= offers) return p
+  }
+  throw new Error('no quedan productos con stock suficiente; subile el stock a alguna oferta')
 }
 
 const patch = (o: Offer, change: { price_cents?: number; stock?: number }) => request('PATCH', `/offers/${o.id}`, change)
 
 const lastUnit = () => withOwnCart(async () => {
   const product = await productWithStock(1)
-  const offer = product.buy_box!
+  const offer = product.offers[0]
   await patch(offer, { stock: 1 })
   try {
     await request('POST', '/cart/items', { offer_id: offer.id, quantity: 1 })
     // Los dos salen a la vez, sin esperar uno por el otro.
     const results = await Promise.all([call<{ error?: string }>('POST', '/checkout'), call<{ error?: string }>('POST', '/checkout')])
-    const after = (await get<Product>(`/products/${product.id}`)).offers.find((o) => o.id === offer.id)!
+    const after = (await get<ProductDetail>(`/products/${product.id}`)).offers.find((o) => o.id === offer.id)!
     return [
       `${product.title}, de ${offer.seller_name}, con stock 1`,
       ...results.map((r, i) => `Checkout ${i + 1}: HTTP ${r.status}${r.status === 201 ? ', pedido creado' : `, ${r.data?.error}`}`),
@@ -46,17 +62,18 @@ const lastUnit = () => withOwnCart(async () => {
 })
 
 async function priceWar() {
-  const before = await productWithStock(2)
-  const winner = before.buy_box!
-  const rival = before.offers.find((o) => o.stock > 0 && o.id !== winner.id)!
-  await patch(rival, { price_cents: Math.max(1, winner.price_cents - 100) })
+  const { product, box: winner } = await settled((await productWithStock(2)).id)
+  const rival = product.offers[1]
+  const price = Math.max(1, winner.price_cents - 100)
+  await patch(rival, { price_cents: price })
   try {
-    const after = (await get<Product>(`/products/${before.id}`)).buy_box!
+    const { box: after, ms } = await settled(product.id)
     return [
-      before.title,
+      product.title,
       `Antes: ${winner.seller_name} a ${money(winner.price_cents)}, ${winner.reason}`,
-      `${rival.seller_name} baja de ${money(rival.price_cents)} a ${money(winner.price_cents - 100)}`,
+      `${rival.seller_name} baja de ${money(rival.price_cents)} a ${money(price)}`,
       `Después: ${after.seller_name} a ${money(after.price_cents)}, ${after.reason}`,
+      `La Buy Box tardó unos ${ms} ms en actualizarse desde que respondió el cambio de precio.`,
       'El precio original quedó restaurado.',
     ].join('\n')
   } finally {
@@ -65,7 +82,7 @@ async function priceWar() {
 }
 
 const expire = () => withOwnCart(async () => {
-  const offer = (await productWithStock(1)).buy_box!
+  const offer = (await productWithStock(1)).offers[0]
   const cart = await request<Cart>('POST', '/cart/items', { offer_id: offer.id, quantity: 1 })
   const ttl = cart.expires_in_seconds
   if (ttl > 60) {
@@ -84,7 +101,7 @@ const experiments = [
   { title: 'Comprar la última unidad dos veces', run: lastUnit,
     why: 'Dos checkouts al mismo tiempo por la misma unidad. El primero bloquea la fila con SELECT FOR UPDATE; el segundo espera, ve stock 0 y recibe 409. Si llega cuando el carrito ya se vació, recibe 400. En ningún caso se vende dos veces. Crea un pedido real en Mis pedidos.' },
   { title: 'Cambiar un precio y ver la Buy Box', run: priceWar,
-    why: 'Otro vendedor baja su precio $1 por debajo del ganador. La Buy Box no está guardada en ningún lado: se calcula en cada lectura, así que cambia al instante.' },
+    why: 'Otro vendedor baja su precio $1 por debajo del ganador. El cambio publica un evento en Kafka y un consumer recalcula y guarda la Buy Box del producto. Es consistencia eventual: por un instante el catálogo muestra a la ganadora anterior.' },
   { title: 'Dejar vencer el carrito', run: expire,
     why: 'Redis borra la clave cuando se cumple el TTL. No hay ningún proceso nuestro limpiando carritos, y no se pierde stock porque el carrito nunca lo reservó.' },
 ]

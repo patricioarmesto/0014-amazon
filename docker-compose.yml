@@ -49,14 +49,16 @@ services:
       interval: 5s
       retries: 30
 
-  # Crea el topic antes de que arranque el backend: un consumidor que se une a
+  # Crea los topics antes de que arranque el backend: un consumidor que se une a
   # un topic inexistente se queda sin particiones asignadas.
   kafka-init:
     image: apache/kafka:3.7.0
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic orders.events --partitions 1 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic orders.events --partitions 1 --replication-factor 1 || exit 1
+        # Con 3 particiones, hasta 3 consumers se reparten los productos.
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic offers.events --partitions 3 --replication-factor 1
     depends_on:
       kafka: { condition: service_healthy }
 

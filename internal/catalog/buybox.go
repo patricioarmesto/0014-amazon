@@ -33,8 +33,8 @@ func compare(a, b Offer) int {
 // Las que no tienen stock van al final: se muestran, pero no compiten. Un precio
 // imbatible que nadie puede comprar no le sirve al cliente.
 //
-// La Buy Box se calcula en cada lectura y no se guarda: depende de precio y stock,
-// que cambian todo el tiempo, y una copia guardada quedaría vieja.
+// Es una función pura: no sabe de Kafka ni de la base. Quien la llama decide cuándo
+// recalcular y dónde guardar (ver internal/buybox).
 func Rank(offers []Offer) *BuyBox {
 	slices.SortFunc(offers, func(a, b Offer) int {
 		if (a.Stock > 0) != (b.Stock > 0) {

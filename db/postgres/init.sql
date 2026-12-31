@@ -10,7 +10,11 @@ CREATE TABLE products (
     sku         text NOT NULL UNIQUE,
     title       text NOT NULL,
     description text NOT NULL DEFAULT '',
-    category    text NOT NULL
+    category    text NOT NULL,
+    -- Dato DERIVADO de offers: la oferta ganadora ya calculada, para que el catálogo
+    -- se lea de una sola tabla. La escribe solo el consumer de offers.events, puede
+    -- atrasarse un instante y nunca decide una compra. NULL: nadie tiene stock.
+    buy_box     jsonb
 );
 
 CREATE TABLE sellers (

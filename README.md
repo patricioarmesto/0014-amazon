@@ -31,21 +31,24 @@ Navegador ── :3000 ──> nginx (frontend React)
                           v
                     backend (Go, :8080)
   GET /products?query= ──> Elasticsearch (ids por relevancia) ──> Postgres
-  GET /products, /products/:id ──> Postgres ──> regla de Buy Box
+  GET /products ──> Postgres (producto con su Buy Box ya guardada)
+  PATCH /offers/:id ──> Postgres ──> Kafka (offer.changed)
   /cart ──> Redis (cantidades) + Postgres (precio y stock actuales)
   POST /checkout ──> Redis (leer carrito)
                  ──> Postgres (una transacción: bloquear, descontar, crear pedido)
-                 ──> Redis (vaciar) ──> Kafka (order.created)
+                 ──> Redis (vaciar) ──> Kafka (order.created y offer.changed)
 
+  offers.events ──> consumer ──> relee ofertas ──> guarda la Buy Box en products
   worker de envíos (cada 20 s) ──> Postgres ──> Kafka (order.status_changed)
   orders.events ──> consumer (solo order.created) ──> ClickHouse ──> GET /api/stats
 ```
 
-El backend es un solo binario; API, worker y consumer corren como goroutines.
+El backend es un solo binario; API, worker y consumers corren como goroutines.
 
 | Pieza | Código |
 |---|---|
 | Producto, oferta y regla de Buy Box | `internal/catalog` |
+| Consumer que recalcula la Buy Box | `internal/buybox` |
 | SQL, checkout y pedidos | `internal/store` |
 | Carrito en Redis | `internal/cart` |
 | Índice y búsqueda | `internal/search` |
@@ -74,8 +77,12 @@ El backend es un solo binario; API, worker y consumer corren como goroutines.
 ## Alcance y decisiones de diseño
 
 - El producto es la ficha del catálogo; la oferta es el precio, stock y envío de
-  cada vendedor. La Buy Box se calcula en cada lectura con una regla fija
+  cada vendedor. La Buy Box sale de una regla fija
   ([ADR-001](docs/adr/ADR-001-producto-oferta-buy-box.md)).
+- La Buy Box se guarda en el producto y se recalcula por Kafka con cada cambio de
+  oferta, así el catálogo lee una sola tabla. Puede atrasarse un instante; el precio
+  que se cobra sale siempre de la oferta
+  ([ADR-005](docs/adr/ADR-005-buy-box-asincronica.md)).
 - El carrito vive en Redis con TTL y guarda cantidades, no precios
   ([ADR-002](docs/adr/ADR-002-carrito-redis-ttl.md)).
 - El checkout bloquea las ofertas y descuenta stock en la misma transacción que
@@ -128,10 +135,17 @@ mientras espera; la solución completa se ve en los ejercicios 0003 y 0007.
    docker compose exec clickhouse clickhouse-client --user amazon --password amazon \
      --query 'SELECT * FROM amazon.orders_report'
    ```
-8. Borrá el índice y reconstruilo desde Postgres:
+8. Mirá los avisos de ofertas y la Buy Box guardada:
+   ```bash
+   docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+     --bootstrap-server localhost:9092 --topic offers.events --from-beginning
+   docker compose exec postgres psql -U amazon \
+     -c "SELECT title, buy_box->>'seller_name' AS gana FROM products"
+   ```
+9. Borrá el índice y reconstruilo desde Postgres:
    ```bash
    docker compose exec elasticsearch curl -s -X DELETE localhost:9200/products
    docker compose restart backend
    ```
-9. Tests: `go test ./...`. De punta a punta, con el stack levantado (menos de un
+10. Tests: `go test ./...`. De punta a punta, con el stack levantado (menos de un
    minuto): `E2E_URL=http://localhost:3000 go test ./e2e -count=1 -v`.

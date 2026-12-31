@@ -150,8 +150,9 @@ func (a *API) createProduct(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusCreated, p)
 }
 
-// updateOffer no toca Elasticsearch: el índice no tiene precio ni stock. La Buy
-// Box nueva aparece en la próxima lectura, porque se calcula en cada una.
+// updateOffer guarda la oferta y avisa por Kafka. La respuesta no espera a que se
+// recalcule la Buy Box del producto. Elasticsearch no se entera: su índice no
+// tiene precio ni stock.
 func (a *API) updateOffer(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
@@ -181,6 +182,7 @@ func (a *API) updateOffer(w http.ResponseWriter, r *http.Request) {
 		failWith(w, err)
 		return
 	}
+	a.Pub.PublishOfferChanges(r.Context(), o.ProductID)
 	reply(w, http.StatusOK, o)
 }
 
@@ -337,10 +339,14 @@ func (a *API) checkout(w http.ResponseWriter, r *http.Request) {
 		log.Printf("pedido %s creado pero no se pudo vaciar el carrito: %v", order.ID, err)
 	}
 	event := events.OrderEvent{Type: events.OrderCreated, OrderID: order.ID, Status: order.Status, OccurredAt: order.CreatedAt}
+	products := make([]string, 0, len(order.Items))
 	for _, it := range order.Items {
+		products = append(products, it.ProductID)
 		event.Items = append(event.Items, events.Item{Category: it.Category, SellerName: it.SellerName, AmountCents: it.PriceCents * it.Quantity})
 	}
-	a.Pub.Publish(ctx, event)
+	a.Pub.PublishOrders(ctx, event)
+	// Vender también cambia la oferta: con la última unidad, la Buy Box pasa a otro.
+	a.Pub.PublishOfferChanges(ctx, products...)
 	reply(w, http.StatusCreated, order)
 }
 
