@@ -47,6 +47,6 @@ func Run(ctx context.Context, st *store.Store, pub *events.Publisher) {
 				Type: events.StatusChanged, OrderID: c.OrderID, Status: c.Status, OccurredAt: time.Now().UTC(),
 			})
 		}
-		pub.Publish(ctx, batch...)
+		pub.PublishOrders(ctx, batch...)
 	}
 }

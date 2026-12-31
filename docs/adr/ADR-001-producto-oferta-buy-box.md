@@ -15,12 +15,12 @@ por producto y vendedor. Lo que se agrega al carrito es una oferta.
 
 La Buy Box elige entre las ofertas con stock: menor `price_cents`; en empate, menor
 `shipping_days`; en empate, mayor rating. Si empatan en todo, decide el id del
-vendedor, para que el resultado no dependa del orden de las filas. Se calcula en
-cada lectura y la respuesta incluye el motivo.
+vendedor, para que el resultado no dependa del orden de las filas. El resultado
+incluye el motivo. Cuándo se calcula y dónde se guarda está en el
+[ADR-005](ADR-005-buy-box-asincronica.md).
 
 ## Consecuencias
 
-Un cambio de precio o stock se refleja en la lectura siguiente, sin nada que
-invalidar. La regla se explica en una frase y se prueba con una tabla de casos. A
+La regla se explica en una frase y se prueba con una tabla de casos. A
 cambio, siempre premia al más barato, aunque tarde mucho o tenga mal rating. La Buy
 Box real combina muchas más variables; eso queda fuera de alcance a propósito.

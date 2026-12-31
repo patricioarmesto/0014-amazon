@@ -1,6 +1,6 @@
-// El backend es un solo binario: API HTTP, worker de envíos y consumer de
-// reportes. Se comunican por Kafka y las bases, no por memoria, así que separarlos
-// en tres procesos sería mover estas goroutines a tres main.
+// El backend es un solo binario: API HTTP, worker de envíos y dos consumers (Buy
+// Box y reportes). Se comunican por Kafka y las bases, no por memoria, así que
+// separarlos en procesos sería mover estas goroutines a otros main.
 package main
 
 import (
@@ -17,8 +17,10 @@ import (
 
 	_ "github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
+	"github.com/segmentio/kafka-go"
 
 	"github.com/patricioarmesto/0014-amazon/internal/api"
+	"github.com/patricioarmesto/0014-amazon/internal/buybox"
 	"github.com/patricioarmesto/0014-amazon/internal/cart"
 	"github.com/patricioarmesto/0014-amazon/internal/catalog"
 	"github.com/patricioarmesto/0014-amazon/internal/events"
@@ -50,9 +52,13 @@ func cartTTL() time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// indexCatalog copia el catálogo de Postgres a Elasticsearch. La primera vez carga
-// el seed; las siguientes repara lo que haya faltado indexar.
-func indexCatalog(ctx context.Context, st *store.Store, index search.Index) error {
+// rebuildDerived rehace los datos derivados: la Buy Box de cada producto y el índice
+// de Elasticsearch. La primera vez procesa el seed; las siguientes repara lo que se
+// haya perdido, por ejemplo un evento que no llegó a Kafka.
+//
+// shortcut: recorre todo el catálogo antes de atender; con miles de productos,
+// moverlo a un comando aparte.
+func rebuildDerived(ctx context.Context, st *store.Store, index search.Index) error {
 	if err := index.Ensure(ctx); err != nil {
 		return err
 	}
@@ -63,6 +69,9 @@ func indexCatalog(ctx context.Context, st *store.Store, index search.Index) erro
 	products := make([]catalog.Product, len(list))
 	for i, l := range list {
 		products[i] = l.Product
+		if err := st.RefreshBuyBox(ctx, l.ID); err != nil {
+			return err
+		}
 	}
 	return index.Add(ctx, products...)
 }
@@ -88,14 +97,16 @@ func main() {
 		Index: index,
 	}
 
-	if !events.Retry(ctx, "indexar catálogo", func() error { return indexCatalog(ctx, st, index) }) {
+	if !events.Retry(ctx, "reconstruir derivados", func() error { return rebuildDerived(ctx, st, index) }) {
 		return
 	}
 
-	reader := events.NewReader(broker, "reporter")
+	sales := events.NewReader(broker, "reporter", events.OrdersTopic)
+	offers := events.NewReader(broker, "buybox", events.OffersTopic)
 	var workers sync.WaitGroup
 	workers.Go(func() { shipping.Run(ctx, st, pub) })
-	workers.Go(func() { ch.Run(ctx, reader) })
+	workers.Go(func() { ch.Run(ctx, sales) })
+	workers.Go(func() { buybox.Run(ctx, st, offers) })
 
 	mux := http.NewServeMux()
 	a.Routes(mux)
@@ -115,10 +126,13 @@ func main() {
 		log.Printf("shutdown: %v", err)
 	}
 	workers.Wait()
-	// Cerrar el reader lo saca del grupo. Si el proceso muere sin avisar, Kafka
-	// espera ~30s antes de darle la partición al siguiente y el reporte se atrasa.
-	if err := reader.Close(); err != nil {
-		log.Printf("kafka: %v", err)
+	// Cerrar los readers los saca del grupo. Si el proceso muere sin avisar, Kafka
+	// espera ~30s antes de darle las particiones al siguiente, y mientras tanto ni la
+	// Buy Box ni el reporte se actualizan.
+	for _, r := range []*kafka.Reader{sales, offers} {
+		if err := r.Close(); err != nil {
+			log.Printf("kafka: %v", err)
+		}
 	}
 	log.Print("backend apagado")
 }

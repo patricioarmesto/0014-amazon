@@ -101,6 +101,25 @@ func getProduct(t *testing.T, id string) (p product) {
 	return p
 }
 
+// best es la mejor oferta según los datos al día. La Buy Box guardada puede venir
+// atrasada, así que las pruebas que no son sobre ella no la usan.
+func best(t *testing.T, id string) offer {
+	t.Helper()
+	return getProduct(t, id).Offers[0]
+}
+
+// waitBox espera a que la grilla muestre a esa ganadora con ese precio y stock.
+func waitBox(t *testing.T, id string, want offer, reason string) {
+	t.Helper()
+	eventually(t, 10*time.Second, fmt.Sprintf("buy box %+v", want), func() bool {
+		var list []product
+		do(t, "GET", "/products", nil, 200, &list)
+		i := slices.IndexFunc(list, func(p product) bool { return p.ID == id })
+		b := list[i].BuyBox
+		return b != nil && b.ID == want.ID && b.PriceCents == want.PriceCents && b.Stock == want.Stock && strings.Contains(b.Reason, reason)
+	})
+}
+
 // change modifica una oferta y la restaura al terminar la prueba.
 func change(t *testing.T, o offer, body m) {
 	t.Helper()
@@ -206,22 +225,29 @@ func TestE2E(t *testing.T) {
 
 	t.Run("buy box", func(t *testing.T) {
 		p := getProduct(t, headphones)
-		rival := p.Offers[1]
-		change(t, rival, m{"price_cents": p.BuyBox.PriceCents - 1})
-		if got := getProduct(t, headphones).BuyBox; got.ID != rival.ID || !strings.Contains(got.Reason, "menor precio") {
-			t.Errorf("no cambió la ganadora: %+v", got)
-		}
+		winner, rival := p.Offers[0], p.Offers[1]
+		waitBox(t, headphones, winner, "")
+		cheap := rival
+		cheap.PriceCents = winner.PriceCents - 1
+		change(t, rival, m{"price_cents": cheap.PriceCents})
+		waitBox(t, headphones, cheap, "menor precio")
 		do(t, "PATCH", "/offers/"+rival.ID, m{"stock": 0}, 200, nil)
-		if got := getProduct(t, headphones).BuyBox; got.ID != p.BuyBox.ID {
-			t.Errorf("ganó una oferta sin stock: %+v", got)
+		waitBox(t, headphones, winner, "menor precio")
+		// Una ráfaga de cambios tiene que terminar en el último valor.
+		change(t, winner, m{"stock": 1})
+		for stock := 2; stock <= 30; stock++ {
+			do(t, "PATCH", "/offers/"+winner.ID, m{"stock": stock}, 200, nil)
 		}
+		last := winner
+		last.Stock = 30
+		waitBox(t, headphones, last, "")
 		do(t, "PATCH", "/offers/"+rival.ID, m{}, 400, nil)
 		do(t, "PATCH", "/offers/"+rival.ID, m{"stock": -1}, 400, nil)
 		do(t, "PATCH", "/offers/no-es-un-id", m{"stock": 1}, 404, nil)
 	})
 
 	t.Run("carrito", func(t *testing.T) {
-		o := *getProduct(t, keyboard).BuyBox
+		o := best(t, keyboard)
 		var c cart
 		add(t, o.ID, 1)
 		add(t, o.ID, 1)
@@ -247,7 +273,7 @@ func TestE2E(t *testing.T) {
 	})
 
 	t.Run("falta stock: rollback completo", func(t *testing.T) {
-		good, bad := *getProduct(t, headphones).BuyBox, *getProduct(t, monitor).BuyBox
+		good, bad := best(t, headphones), best(t, monitor)
 		var before, after []order
 		do(t, "GET", "/orders", nil, 200, &before)
 		add(t, good.ID, 1)
@@ -262,7 +288,7 @@ func TestE2E(t *testing.T) {
 		if len(res.Shortages) != 1 || res.Shortages[0].OfferID != bad.ID || res.Shortages[0].Available != bad.Stock {
 			t.Errorf("detalle: %+v", res)
 		}
-		if got := getProduct(t, headphones).BuyBox.Stock; got != good.Stock {
+		if got := best(t, headphones).Stock; got != good.Stock {
 			t.Errorf("se descontó stock de un checkout fallido: %d", got)
 		}
 		do(t, "GET", "/orders", nil, 200, &after)
@@ -275,7 +301,7 @@ func TestE2E(t *testing.T) {
 	})
 
 	t.Run("última unidad con 10 checkouts simultáneos", func(t *testing.T) {
-		o := *getProduct(t, keyboard).BuyBox
+		o := best(t, keyboard)
 		change(t, o, m{"stock": 1})
 		add(t, o.ID, 1)
 		codes := make(chan int)
@@ -295,7 +321,7 @@ func TestE2E(t *testing.T) {
 
 	t.Run("compra, snapshot, reporte y envío", func(t *testing.T) {
 		a, b := getProduct(t, headphones), getProduct(t, monitor)
-		oa, ob := *a.BuyBox, *b.BuyBox
+		oa, ob := a.Offers[0], b.Offers[0]
 		change(t, oa, m{"stock": 5})
 		change(t, ob, m{"stock": 5})
 		// Esperamos a que se asienten las ventas de las pruebas anteriores.
@@ -309,9 +335,12 @@ func TestE2E(t *testing.T) {
 		if o.Status != "confirmado" || o.TotalCents != total || len(o.Items) != 2 {
 			t.Fatalf("pedido: %+v", o)
 		}
-		if got := getProduct(t, headphones).BuyBox.Stock; got != 3 {
+		sold := oa
+		sold.Stock = 3
+		if got := best(t, headphones).Stock; got != 3 {
 			t.Errorf("stock %d, esperaba 3", got)
 		}
+		waitBox(t, headphones, sold, "") // la venta también actualiza la Buy Box
 		do(t, "PATCH", "/offers/"+oa.ID, m{"price_cents": oa.PriceCents + 100}, 200, nil)
 		var again order
 		do(t, "GET", "/orders/"+o.ID, nil, 200, &again)

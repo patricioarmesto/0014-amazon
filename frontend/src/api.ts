@@ -14,8 +14,8 @@ export type Product = {
   description: string
   category: string
   buy_box: (Offer & { reason: string }) | null
-  offers: Offer[]
 }
+export type ProductDetail = Product & { offers: Offer[] }
 export type CartItem = {
   offer_id: string
   product_id: string
