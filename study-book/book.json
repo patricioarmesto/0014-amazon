@@ -23,11 +23,11 @@
  "order": ["producto-oferta", "buy-box", "carrito", "checkout", "buy-box-kafka", "busqueda", "reportes"],
  "sources": [
   {"id": "readme", "title": "README del repo 0014-amazon", "author": "patricioarmesto", "note": "README.md"},
-  {"id": "adr1", "title": "ADR-001: Producto y oferta separados, con una Buy Box de regla fija", "note": "docs/adr/ADR-001-producto-oferta-buy-box.md"},
-  {"id": "adr2", "title": "ADR-002: Carrito en Redis con TTL, sin precios", "note": "docs/adr/ADR-002-carrito-redis-ttl.md"},
-  {"id": "adr3", "title": "ADR-003: Checkout en una transacción con bloqueo de filas", "note": "docs/adr/ADR-003-checkout-transaccional.md"},
-  {"id": "adr4", "title": "ADR-004: Elasticsearch como índice derivado, sin precio ni stock", "note": "docs/adr/ADR-004-elasticsearch-indice-derivado.md"},
-  {"id": "adr5", "title": "ADR-005: Buy Box guardada en el producto y recalculada por Kafka", "note": "docs/adr/ADR-005-buy-box-asincronica.md"},
+  {"id": "adr1", "title": "ADR-001: Producto y oferta separados, con una Buy Box de regla fija", "note": "docs/adr/ADR-001-product-offer-buy-box.md"},
+  {"id": "adr2", "title": "ADR-002: Carrito en Redis con TTL, sin precios", "note": "docs/adr/ADR-002-redis-cart-ttl.md"},
+  {"id": "adr3", "title": "ADR-003: Checkout en una transacción con bloqueo de filas", "note": "docs/adr/ADR-003-transactional-checkout.md"},
+  {"id": "adr4", "title": "ADR-004: Elasticsearch como índice derivado, sin precio ni stock", "note": "docs/adr/ADR-004-elasticsearch-derived-index.md"},
+  {"id": "adr5", "title": "ADR-005: Buy Box guardada en el producto y recalculada por Kafka", "note": "docs/adr/ADR-005-async-buy-box.md"},
   {"id": "code", "title": "Código fuente del backend", "note": "internal/catalog, internal/store, internal/cart, internal/buybox, internal/events, internal/search, internal/report, db/postgres/init.sql, db/clickhouse/init.sql"}
  ],
  "test": {"pattern": "default", "label": "Práctica balanceada"},

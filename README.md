@@ -76,19 +76,22 @@ El backend es un solo binario; API, worker y consumers corren como goroutines.
 
 ## Alcance y decisiones de diseño
 
+Invariantes, modos de falla y cuándo revisar cada decisión:
+[docs/design.md](docs/design.md).
+
 - El producto es la ficha del catálogo; la oferta es el precio, stock y envío de
   cada vendedor. La Buy Box sale de una regla fija
-  ([ADR-001](docs/adr/ADR-001-producto-oferta-buy-box.md)).
+  ([ADR-001](docs/adr/ADR-001-product-offer-buy-box.md)).
 - La Buy Box se guarda en el producto y se recalcula por Kafka con cada cambio de
   oferta, así el catálogo lee una sola tabla. Puede atrasarse un instante; el precio
   que se cobra sale siempre de la oferta
-  ([ADR-005](docs/adr/ADR-005-buy-box-asincronica.md)).
+  ([ADR-005](docs/adr/ADR-005-async-buy-box.md)).
 - El carrito vive en Redis con TTL y guarda cantidades, no precios
-  ([ADR-002](docs/adr/ADR-002-carrito-redis-ttl.md)).
+  ([ADR-002](docs/adr/ADR-002-redis-cart-ttl.md)).
 - El checkout bloquea las ofertas y descuenta stock en la misma transacción que
-  crea el pedido ([ADR-003](docs/adr/ADR-003-checkout-transaccional.md)).
+  crea el pedido ([ADR-003](docs/adr/ADR-003-transactional-checkout.md)).
 - Elasticsearch es un índice derivado, sin precio ni stock
-  ([ADR-004](docs/adr/ADR-004-elasticsearch-indice-derivado.md)).
+  ([ADR-004](docs/adr/ADR-004-elasticsearch-derived-index.md)).
 - El pedido guarda una copia del título y del precio: no cambia aunque cambie la
   oferta.
 - Las ventas se reportan desde ClickHouse, con una fila por item. La entrega es "al

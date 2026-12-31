@@ -17,7 +17,7 @@ La Buy Box elige entre las ofertas con stock: menor `price_cents`; en empate, me
 `shipping_days`; en empate, mayor rating. Si empatan en todo, decide el id del
 vendedor, para que el resultado no dependa del orden de las filas. El resultado
 incluye el motivo. Cuándo se calcula y dónde se guarda está en el
-[ADR-005](ADR-005-buy-box-asincronica.md).
+[ADR-005](ADR-005-async-buy-box.md).
 
 ## Consecuencias
 
